@@ -1,0 +1,8 @@
+﻿.env
+.venv/
+mvp_run/
+__pycache__/
+*.exe
+*.class
+
+.vscode/
