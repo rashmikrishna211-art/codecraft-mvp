@@ -57,6 +57,7 @@ def normalize_ui_payload(
 
     return {
         "run_id": raw_result.get("run_id"),
+        "attempt_history": raw_result.get("attempt_history", []),
         "status": status,
         "review_status": raw_result.get("review_status", "pending"),
         "baseline_parity": baseline_parity,
