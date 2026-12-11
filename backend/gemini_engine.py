@@ -109,8 +109,8 @@ def generate_initial_translation(cobol_code: str) -> tuple[TranslationArtifact, 
         "2. Use `RoundingMode.DOWN` for standard COBOL COMPUTE/MOVE truncation, and `RoundingMode.HALF_UP` only when `ROUNDED` is present.\n"
         "3. Preserve exact fixed-width field widths, space padding, and implied decimal formatting (e.g., PIC 9(6)V99 outputs 8 digits without a decimal point).\n"
         "4. Link every business rule and Java method back to exact inclusive COBOL line numbers (`start_line`, `end_line`).\n"
-        "5. Format `java_code` cleanly with standard multi-line Java indentation (never minify onto a single line).
-        6. Set `requires_human_review = true` on any method handling rounding, truncation, `ON SIZE ERROR`, or control-flow jumps."
+        "5. Format `java_code` cleanly with standard multi-line Java indentation (never minify onto a single line).\n"
+        "6. Set `requires_human_review = true` on any method handling rounding, truncation, `ON SIZE ERROR`, or control-flow jumps."
     )
 
     user_prompt = f"Analyze and translate this line-numbered COBOL batch program:\n\n{numbered_cobol}"
