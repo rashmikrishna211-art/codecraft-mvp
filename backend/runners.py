@@ -30,7 +30,7 @@ def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
         in_path = tmp / "input.dat"
         out_path = tmp / "output.dat"
 
-        cbl_path.write_text(cobol_code, encoding="utf-8")
+        clean_cbl = cobol_code.lstrip("\ufeff").replace("\u00a0", " ").replace("\x00", ""); cbl_path.write_text(clean_cbl, encoding="utf-8", newline="\n")
         clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
         in_path.write_text(clean_input + "\n", encoding="utf-8", newline="\n")
 
