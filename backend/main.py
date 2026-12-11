@@ -8,74 +8,21 @@ from pydantic import BaseModel, Field
 
 from backend.db import get_run, init_db, list_runs, log_pipeline_run, record_review_decision
 from backend.repair_loop import run_verified_pipeline
-
-# Attempt to import Thanu Sri's runner; fall back cleanly if not yet present.
-try:
-    from backend.runners import run_java_against_ground_truth as _thanu_runner  # type: ignore
-except ImportError:
-    try:
-        from backend.runners import execute_and_diff as _thanu_runner  # type: ignore
-    except ImportError:
-        _thanu_runner = None
-
-
-def _default_line_diff_runner(cobol_ground_truth_output: str) -> Callable[[str], dict[str, Any]]:
-    expected_lines = [line.rstrip("\r\n") for line in cobol_ground_truth_output.splitlines() if line.strip()]
-
-    def _runner(java_code: str) -> dict[str, Any]:
-        has_class = "class ModernizedBatch" in java_code
-        if not has_class:
-            return {
-                "compiled": False,
-                "parity_rate": 0.0,
-                "mismatches": [
-                    {
-                        "record": idx + 1,
-                        "expected": exp,
-                        "actual": "<MISSING ModernizedBatch CLASS>",
-                    }
-                    for idx, exp in enumerate(expected_lines)
-                ],
-                "raw_output_or_error": "Fallback runner: ModernizedBatch class not found; backend/runners.py not yet active.",
-            }
-
-        return {
-            "compiled": True,
-            "parity_rate": 0.0 if expected_lines else 100.0,
-            "mismatches": [
-                {
-                    "record": idx + 1,
-                    "expected": exp,
-                    "actual": "<PENDING Thanu Sri backend/runners.py execution>",
-                }
-                for idx, exp in enumerate(expected_lines)
-            ],
-            "raw_output_or_error": "Fallback runner executed (backend/runners.py not yet connected).",
-        }
-
-    return _runner
+from backend.runners import run_cobol_baseline, run_java_against_ground_truth
 
 
 def resolve_runner(
     cobol_ground_truth_output: str,
     test_dat_content: str | None = None,
 ) -> Callable[[str], dict[str, Any]]:
-    if _thanu_runner is not None:
-        def _wrapped_thanu(java_code: str) -> dict[str, Any]:
-            try:
-                if test_dat_content is not None:
-                    return _thanu_runner(
-                        java_code=java_code,
-                        cobol_ground_truth_output=cobol_ground_truth_output,
-                        test_dat_content=test_dat_content,
-                    )
-                return _thanu_runner(java_code, cobol_ground_truth_output)
-            except TypeError:
-                return _thanu_runner(java_code)
+    def _wrapped_runner(java_code: str) -> dict[str, Any]:
+        return run_java_against_ground_truth(
+            java_code=java_code,
+            cobol_ground_truth_output=cobol_ground_truth_output,
+            test_dat_content=test_dat_content or "",
+        )
 
-        return _wrapped_thanu
-
-    return _default_line_diff_runner(cobol_ground_truth_output)
+    return _wrapped_runner
 
 
 def _format_numbered_cobol(cobol_code: str) -> str:
@@ -86,6 +33,7 @@ def _format_numbered_cobol(cobol_code: str) -> str:
 def normalize_ui_payload(
     raw_result: dict[str, Any],
     cobol_code: str,
+    ground_truth_output: str = "",
     runner_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Ensures every field required by Greeshma's UI is present and JSON-serializable."""
@@ -113,6 +61,7 @@ def normalize_ui_payload(
         "review_status": raw_result.get("review_status", "pending"),
         "baseline_parity": baseline_parity,
         "final_parity": final_parity,
+        "cobol_ground_truth_output": ground_truth_output,
         "numbered_cobol": raw_result.get("numbered_cobol") or _format_numbered_cobol(cobol_code),
         "java_code": raw_result.get("java_code", ""),
         "business_rules": raw_result.get("business_rules", []),
@@ -148,15 +97,19 @@ def on_startup() -> None:
 
 class TranslateRequest(BaseModel):
     cobol_code: str = Field(..., min_length=1, description="Raw COBOL source (.cbl) contents")
-    cobol_ground_truth_output: str = Field(..., description="Expected GnuCOBOL ground-truth output")
-    test_dat_content: str | None = Field(default=None, description="Optional test .dat fixture contents")
+    test_dat_content: str | None = Field(default=None, description="Test input (.dat) fixture contents")
+    cobol_ground_truth_output: str | None = Field(
+        default=None,
+        description="Optional expected GnuCOBOL output; auto-generated via GnuCOBOL if omitted",
+    )
     max_repair_retries: int = Field(default=2, ge=0, le=10)
 
 
 class VerifyRequest(BaseModel):
     java_code: str | None = Field(default=None, description="Java ModernizedBatch source code to verify")
     run_id: str | None = Field(default=None, description="Existing run_id to re-verify")
-    cobol_ground_truth_output: str = Field(default="", description="Expected GnuCOBOL ground-truth output")
+    cobol_code: str | None = Field(default=None, description="Optional COBOL source to auto-generate ground truth")
+    cobol_ground_truth_output: str | None = Field(default=None, description="Expected GnuCOBOL ground-truth output")
     test_dat_content: str | None = Field(default=None, description="Optional test .dat fixture contents")
 
 
@@ -174,8 +127,20 @@ def health_check() -> dict[str, str]:
 
 @app.post("/translate")
 def translate_endpoint(req: TranslateRequest) -> dict[str, Any]:
+    ground_truth = req.cobol_ground_truth_output
+    if ground_truth is None:
+        if not req.test_dat_content or not req.test_dat_content.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Provide either cobol_ground_truth_output or non-empty test_dat_content.",
+            )
+        try:
+            ground_truth = run_cobol_baseline(req.cobol_code, req.test_dat_content)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"GnuCOBOL baseline execution failed: {exc}") from exc
+
     runner_fn = resolve_runner(
-        cobol_ground_truth_output=req.cobol_ground_truth_output,
+        cobol_ground_truth_output=ground_truth,
         test_dat_content=req.test_dat_content,
     )
 
@@ -199,14 +164,18 @@ def translate_endpoint(req: TranslateRequest) -> dict[str, Any]:
     try:
         raw_result = run_verified_pipeline(
             cobol_code=req.cobol_code,
-            cobol_ground_truth_output=req.cobol_ground_truth_output,
+            cobol_ground_truth_output=ground_truth,
             execute_and_diff_fn=instrumented_runner,
             max_repair_retries=req.max_repair_retries,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Translation pipeline failed: {exc}") from exc
 
-    ui_payload = normalize_ui_payload(raw_result, cobol_code=req.cobol_code)
+    ui_payload = normalize_ui_payload(
+        raw_result,
+        cobol_code=req.cobol_code,
+        ground_truth_output=ground_truth,
+    )
     retries_used = max(0, len(retry_events) - 1)
     run_id = log_pipeline_run(
         result=ui_payload,
@@ -233,8 +202,21 @@ def verify_endpoint(req: VerifyRequest) -> dict[str, Any]:
     if not java_code:
         raise HTTPException(status_code=400, detail="Provide either java_code or a valid run_id")
 
+    ground_truth = req.cobol_ground_truth_output
+    if ground_truth is None:
+        cobol_src = req.cobol_code or (existing_run.get("cobol_code") if existing_run else None)
+        if cobol_src and req.test_dat_content:
+            try:
+                ground_truth = run_cobol_baseline(cobol_src, req.test_dat_content)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"GnuCOBOL baseline failed: {exc}") from exc
+        elif existing_run and existing_run.get("cobol_ground_truth_output"):
+            ground_truth = existing_run["cobol_ground_truth_output"]
+        else:
+            ground_truth = ""
+
     runner_fn = resolve_runner(
-        cobol_ground_truth_output=req.cobol_ground_truth_output,
+        cobol_ground_truth_output=ground_truth,
         test_dat_content=req.test_dat_content,
     )
     outcome = runner_fn(java_code)

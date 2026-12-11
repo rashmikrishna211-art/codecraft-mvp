@@ -17,7 +17,7 @@ def validate_inputs(cobol_code: str, input_data: str) -> None:
         raise ValueError("COBOL source file is empty.")
     upper_code = cobol_code.upper()
     if "PROGRAM-ID" not in upper_code or "PROCEDURE DIVISION" not in upper_code:
-        raise RuntimeError("Invalid COBOL source: missing PROGRAM-ID or PROCEDURE DIVISION.")
+        raise ValueError("Invalid COBOL source: missing PROGRAM-ID or PROCEDURE DIVISION.")
     if input_data is None or not input_data.strip():
         raise ValueError("Test input (.dat) file is empty.")
 
@@ -37,8 +37,8 @@ def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
         clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
         in_path.write_text(clean_input, encoding="utf-8")
 
-        env = os.environ.copy(); env["COB_LS_FIXED"] = "1"
-        # Fix MSYS2 POSIX path resolution when cobc runs from native Windows Python
+        env = os.environ.copy()
+        env["COB_LS_FIXED"] = "1"  # Preserve exact fixed-width PIC X trailing spaces in LINE SEQUENTIAL files
         if os.name == "nt":
             msys_gnucobol = Path(COBC_BIN).parent.parent / "share" / "gnucobol"
             if msys_gnucobol.exists():
@@ -167,3 +167,16 @@ def make_java_runner(input_data: str, expected_output: str) -> Callable[[str], d
             }
 
     return execute_and_diff
+
+
+def run_java_against_ground_truth(
+    java_code: str,
+    cobol_ground_truth_output: str,
+    test_dat_content: str = "",
+) -> dict:
+    """Adapter connecting Sanvi's FastAPI `resolve_runner()` to `make_java_runner()`."""
+    runner = make_java_runner(
+        input_data=test_dat_content,
+        expected_output=cobol_ground_truth_output,
+    )
+    return runner(java_code)
