@@ -1,0 +1,103 @@
+{
+  "fixtures_evaluated": 3,
+  "baseline": {
+    "avg_final_parity": 66.6667,
+    "verified_count": 2,
+    "avg_tokens": 2839.0,
+    "avg_latency_ms": 3871.82,
+    "total_cost_usd": 0.0123385
+  },
+  "verified_pipeline": {
+    "avg_final_parity": 100.0,
+    "verified_count": 3,
+    "avg_tokens": 7824.3333,
+    "avg_latency_ms": 9070.7467,
+    "total_cost_usd": 0.0261995
+  },
+  "rows": [
+    {
+      "fixture": "billing_tiers",
+      "arm": "baseline",
+      "run_id": "e2c0b6ab-134b-460c-96c3-cab73775c034",
+      "status": "unverified_needs_review",
+      "baseline_parity": 0.0,
+      "final_parity": 0.0,
+      "prompt_tokens": 1413,
+      "output_tokens": 1512,
+      "total_tokens": 2925,
+      "latency_ms": 3953.82,
+      "estimated_cost_usd": 0.0042039,
+      "mismatch_count": 4
+    },
+    {
+      "fixture": "billing_tiers",
+      "arm": "verified_pipeline",
+      "run_id": "654ef5ba-ae48-4ad7-97aa-a03057f340ab",
+      "status": "verified",
+      "baseline_parity": 0.0,
+      "final_parity": 100.0,
+      "prompt_tokens": 6668,
+      "output_tokens": 4091,
+      "total_tokens": 10759,
+      "latency_ms": 14214.41,
+      "estimated_cost_usd": 0.0122279,
+      "mismatch_count": 0
+    },
+    {
+      "fixture": "loan_batch",
+      "arm": "baseline",
+      "run_id": "99da8414-220f-42e2-90b5-7dd654f73206",
+      "status": "verified",
+      "baseline_parity": 100.0,
+      "final_parity": 100.0,
+      "prompt_tokens": 1284,
+      "output_tokens": 1378,
+      "total_tokens": 2662,
+      "latency_ms": 3529.45,
+      "estimated_cost_usd": 0.0038302,
+      "mismatch_count": 0
+    },
+    {
+      "fixture": "loan_batch",
+      "arm": "verified_pipeline",
+      "run_id": "a8521d06-f68f-4318-bcbb-9c9f775d9d0e",
+      "status": "verified",
+      "baseline_parity": 0.0,
+      "final_parity": 100.0,
+      "prompt_tokens": 6724,
+      "output_tokens": 3364,
+      "total_tokens": 10088,
+      "latency_ms": 9273.3,
+      "estimated_cost_usd": 0.0104272,
+      "mismatch_count": 0
+    },
+    {
+      "fixture": "payroll_overflow",
+      "arm": "baseline",
+      "run_id": "9809c10c-43b4-4ab4-b53f-1478cc8a63eb",
+      "status": "verified",
+      "baseline_parity": 100.0,
+      "final_parity": 100.0,
+      "prompt_tokens": 1373,
+      "output_tokens": 1557,
+      "total_tokens": 2930,
+      "latency_ms": 4132.19,
+      "estimated_cost_usd": 0.0043044,
+      "mismatch_count": 0
+    },
+    {
+      "fixture": "payroll_overflow",
+      "arm": "verified_pipeline",
+      "run_id": "59f0df37-db2b-44b7-b326-e8341c05f345",
+      "status": "verified",
+      "baseline_parity": 100.0,
+      "final_parity": 100.0,
+      "prompt_tokens": 1373,
+      "output_tokens": 1253,
+      "total_tokens": 2626,
+      "latency_ms": 3724.53,
+      "estimated_cost_usd": 0.0035444,
+      "mismatch_count": 0
+    }
+  ]
+}

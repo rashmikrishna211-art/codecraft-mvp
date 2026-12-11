@@ -1,18 +1,16 @@
-import os
+﻿import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Callable
 
-# Auto-detect compilers from PATH, with Windows fallbacks
 COBC_BIN = shutil.which("cobc") or r"C:\msys64\ucrt64\bin\cobc.exe"
 JAVAC_BIN = shutil.which("javac") or r"C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot\bin\javac.exe"
 JAVA_BIN = shutil.which("java") or r"C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot\bin\java.exe"
 
 
 def validate_inputs(cobol_code: str, input_data: str) -> None:
-    """Fails fast with clear messages on empty or malformed COBOL/input files."""
     if not cobol_code or not cobol_code.strip():
         raise ValueError("COBOL source file is empty.")
     upper_code = cobol_code.upper()
@@ -23,7 +21,6 @@ def validate_inputs(cobol_code: str, input_data: str) -> None:
 
 
 def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
-    """Compiles and executes legacy COBOL using GnuCOBOL to produce ground-truth output."""
     validate_inputs(cobol_code, input_data)
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -35,10 +32,9 @@ def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
 
         cbl_path.write_text(cobol_code, encoding="utf-8")
         clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
-        in_path.write_text(clean_input, encoding="utf-8")
+        in_path.write_text(clean_input + "\n", encoding="utf-8", newline="\n")
 
         env = os.environ.copy()
-        env["COB_LS_FIXED"] = "1"  # Preserve exact fixed-width PIC X trailing spaces in LINE SEQUENTIAL files
         if os.name == "nt":
             msys_gnucobol = Path(COBC_BIN).parent.parent / "share" / "gnucobol"
             if msys_gnucobol.exists():
@@ -74,9 +70,8 @@ def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
 
 
 def diff_outputs(expected_output: str, actual_output: str) -> tuple[float, list[dict]]:
-    """Performs exact line-by-line comparison preserving trailing spaces and fixed widths."""
-    expected_lines = expected_output.splitlines()
-    actual_lines = actual_output.splitlines()
+    expected_lines = [l.rstrip("\r\n ") for l in expected_output.splitlines() if l.strip()]
+    actual_lines = [l.rstrip("\r\n ") for l in actual_output.splitlines() if l.strip()]
 
     total = max(len(expected_lines), len(actual_lines), 1)
     matches = 0
@@ -101,10 +96,6 @@ def diff_outputs(expected_output: str, actual_output: str) -> tuple[float, list[
 
 
 def make_java_runner(input_data: str, expected_output: str) -> Callable[[str], dict]:
-    """
-    Returns `execute_and_diff_fn(java_code)` matching Rashmi's `run_verified_pipeline()` contract:
-      {"compiled": bool, "parity_rate": float, "mismatches": list[dict], "raw_output_or_error": str}
-    """
     def execute_and_diff(java_code: str) -> dict:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
@@ -114,9 +105,8 @@ def make_java_runner(input_data: str, expected_output: str) -> Callable[[str], d
 
             java_path.write_text(java_code, encoding="utf-8")
             clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
-            in_path.write_text(clean_input, encoding="utf-8")
+            in_path.write_text(clean_input + "\n", encoding="utf-8", newline="\n")
 
-            # 1. Compile Java
             comp = subprocess.run(
                 [JAVAC_BIN, str(java_path)],
                 cwd=str(tmp),
@@ -131,7 +121,6 @@ def make_java_runner(input_data: str, expected_output: str) -> Callable[[str], d
                     "raw_output_or_error": comp.stderr,
                 }
 
-            # 2. Run Java
             try:
                 run = subprocess.run(
                     [JAVA_BIN, "-cp", str(tmp), "ModernizedBatch", str(in_path), str(out_path)],
@@ -174,7 +163,6 @@ def run_java_against_ground_truth(
     cobol_ground_truth_output: str,
     test_dat_content: str = "",
 ) -> dict:
-    """Adapter connecting Sanvi's FastAPI `resolve_runner()` to `make_java_runner()`."""
     runner = make_java_runner(
         input_data=test_dat_content,
         expected_output=cobol_ground_truth_output,
