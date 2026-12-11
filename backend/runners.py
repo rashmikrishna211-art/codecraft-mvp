@@ -34,9 +34,10 @@ def run_cobol_baseline(cobol_code: str, input_data: str) -> str:
         out_path = tmp / "output.dat"
 
         cbl_path.write_text(cobol_code, encoding="utf-8")
-        in_path.write_text(input_data, encoding="utf-8")
+        clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
+        in_path.write_text(clean_input, encoding="utf-8")
 
-        env = os.environ.copy()
+        env = os.environ.copy(); env["COB_LS_FIXED"] = "1"
         # Fix MSYS2 POSIX path resolution when cobc runs from native Windows Python
         if os.name == "nt":
             msys_gnucobol = Path(COBC_BIN).parent.parent / "share" / "gnucobol"
@@ -112,7 +113,8 @@ def make_java_runner(input_data: str, expected_output: str) -> Callable[[str], d
             out_path = tmp / "output.dat"
 
             java_path.write_text(java_code, encoding="utf-8")
-            in_path.write_text(input_data, encoding="utf-8")
+            clean_input = "\n".join(line for line in input_data.splitlines() if line.strip())
+            in_path.write_text(clean_input, encoding="utf-8")
 
             # 1. Compile Java
             comp = subprocess.run(
